@@ -1,0 +1,37 @@
+{
+  "Version": 1,
+  "WorkspaceRootPath": "C:\\Users\\24377198\\source\\repos\\A3-Temperature-Monitoring-System\\",
+  "Documents": [
+    {
+      "AbsoluteMoniker": "D:0:0:{367F7380-7721-4CB9-9A2C-CB78ABE4439B}|A3-Temperature-Monitoring-System\\A3-Temperature-Monitoring-System.csproj|c:\\users\\24377198\\source\\repos\\a3-temperature-monitoring-system\\a3-temperature-monitoring-system\\program.cs||{A6C744A8-0E4A-4FC6-886A-064283054674}",
+      "RelativeMoniker": "D:0:0:{367F7380-7721-4CB9-9A2C-CB78ABE4439B}|A3-Temperature-Monitoring-System\\A3-Temperature-Monitoring-System.csproj|solutionrelative:a3-temperature-monitoring-system\\program.cs||{A6C744A8-0E4A-4FC6-886A-064283054674}"
+    }
+  ],
+  "DocumentGroupContainers": [
+    {
+      "Orientation": 0,
+      "VerticalTabListWidth": 256,
+      "DocumentGroups": [
+        {
+          "DockedWidth": 200,
+          "SelectedChildIndex": 0,
+          "Children": [
+            {
+              "$type": "Document",
+              "DocumentIndex": 0,
+              "Title": "Program.cs",
+              "DocumentMoniker": "C:\\Users\\24377198\\source\\repos\\A3-Temperature-Monitoring-System\\A3-Temperature-Monitoring-System\\Program.cs",
+              "RelativeDocumentMoniker": "A3-Temperature-Monitoring-System\\Program.cs",
+              "ToolTip": "C:\\Users\\24377198\\source\\repos\\A3-Temperature-Monitoring-System\\A3-Temperature-Monitoring-System\\Program.cs",
+              "RelativeToolTip": "A3-Temperature-Monitoring-System\\Program.cs",
+              "ViewState": "AgIAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA==",
+              "Icon": "ae27a6b0-e345-4288-96df-5eaf394ee369.000738|",
+              "WhenOpened": "2026-11-03T23:58:51.7Z",
+              "EditorCaption": ""
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}
