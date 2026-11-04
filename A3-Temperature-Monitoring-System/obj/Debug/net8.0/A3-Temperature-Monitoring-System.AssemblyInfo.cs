@@ -14,7 +14,7 @@ using System.Reflection;
 [assembly: System.Reflection.AssemblyCompanyAttribute("A3-Temperature-Monitoring-System")]
 [assembly: System.Reflection.AssemblyConfigurationAttribute("Debug")]
 [assembly: System.Reflection.AssemblyFileVersionAttribute("1.0.0.0")]
-[assembly: System.Reflection.AssemblyInformationalVersionAttribute("1.0.0")]
+[assembly: System.Reflection.AssemblyInformationalVersionAttribute("1.0.0+1f9b0dd704a6e41c05a1f1f580a934cd10c34f17")]
 [assembly: System.Reflection.AssemblyProductAttribute("A3-Temperature-Monitoring-System")]
 [assembly: System.Reflection.AssemblyTitleAttribute("A3-Temperature-Monitoring-System")]
 [assembly: System.Reflection.AssemblyVersionAttribute("1.0.0.0")]

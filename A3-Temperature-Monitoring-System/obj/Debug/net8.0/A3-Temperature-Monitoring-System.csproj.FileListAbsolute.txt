@@ -1,0 +1,5 @@
+C:\Users\24377198\Source\Repos\A3-Temperature-Monitoring-System\A3-Temperature-Monitoring-System\obj\Debug\net8.0\A3-Temperature-Monitoring-System.GeneratedMSBuildEditorConfig.editorconfig
+C:\Users\24377198\Source\Repos\A3-Temperature-Monitoring-System\A3-Temperature-Monitoring-System\obj\Debug\net8.0\A3-Temperature-Monitoring-System.AssemblyInfoInputs.cache
+C:\Users\24377198\Source\Repos\A3-Temperature-Monitoring-System\A3-Temperature-Monitoring-System\obj\Debug\net8.0\A3-Temperature-Monitoring-System.AssemblyInfo.cs
+C:\Users\24377198\Source\Repos\A3-Temperature-Monitoring-System\A3-Temperature-Monitoring-System\obj\Debug\net8.0\A3-Temperature-Monitoring-System.csproj.CoreCompileInputs.cache
+C:\Users\24377198\Source\Repos\A3-Temperature-Monitoring-System\A3-Temperature-Monitoring-System\obj\Debug\net8.0\A3-Temperature-Monitoring-System.sourcelink.json
