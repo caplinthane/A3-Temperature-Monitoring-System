@@ -1,4 +1,4 @@
-using A3-Temperature - Monitoring - System.Services;
+using A3_Temperature_Monitoring_System.Services;
 
 namespace A3_Temperature_Monitoring_System.Models
 {

@@ -1,5 +1,5 @@
-﻿using A3-Temperature - Monitoring - System.Models;
-using A3-Temperature - Monitoring - System.Services;
+﻿using A3_Temperature_Monitoring_System.Models;
+using A3_Temperature_Monitoring_System.Services;
 using System;
 
 namespace A3_Temperature_Monitoring_System
