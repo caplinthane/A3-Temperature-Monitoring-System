@@ -434,3 +434,8 @@ project.nuget.cache
 .db
 logs/
 TestResults/
+[Bb]in/
+[0o]bj/
+*.db
+logs/
+TestResults/
