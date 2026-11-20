@@ -430,3 +430,7 @@ FodyWeavers.xsd
 # Project files for .NET Core projects
 project.assets.json
 project.nuget.cache
+
+.db
+logs/
+TestResults/
