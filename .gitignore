@@ -431,11 +431,14 @@ FodyWeavers.xsd
 project.assets.json
 project.nuget.cache
 
-.db
-logs/
-TestResults/
+# Visual studio local settings
+.vs/
+
+# Build output
 [Bb]in/
 [0o]bj/
+
+#App runtime data
 *.db
 logs/
 TestResults/
