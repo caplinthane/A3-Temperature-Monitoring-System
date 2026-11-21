@@ -67,7 +67,7 @@ namespace A3_Temperature_Monitoring_System.Data
             {
                 command.CommandText =
                     "SELECT Id, SensorId, SensorName, Location, Temperature, Timestamp, ThresholdStatus, AnomalyStatus " +
-                    "FROM Readings WHERE SensorId = $sensorId ORDER BY Timestamp:";
+                    "FROM Readings WHERE SensorId = $sensorId ORDER BY Timestamp, Id;";
                 command.Parameters.AddWithValue("$sensorId", sensorId.Value);
             }
             else
