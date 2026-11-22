@@ -1,5 +1,4 @@
-﻿using A3_Temperature_Monitoring_System.Data;
-using A3_Temperature_Monitoring_System.Models;
+﻿using A3_Temperature_Monitoring_System.Services;
 
 namespace A3_Temperature_Monitoring_System
 {
@@ -9,33 +8,27 @@ namespace A3_Temperature_Monitoring_System
         {
             Console.WriteLine("Temperature Monitoring System");
 
-            var repo = new ReadingRepository();
+            string configPath = Path.Combine(AppContext.BaseDirectory, "sensors.json");
+            var manager = new SensorManager();
 
-            var sample = new SensorReading
+            var loaded = SensorConfigLoader.Load(configPath);
+            foreach (string error in loaded.Errors)
             {
-                SensorId = 1,
-                SensorName = "Rack-A",
-                Location = "Line 1",
-                Temperature = 23.4,
-                Timestamp = DateTime.Now,
-                ThresholdStatus = "Normal",
-                AnomalyStatus = "NotEvaluated"
-            };
+                Console.WriteLine("Configuration warning: " + error);
+            }
 
-            repo.StoreData(sample);
-
-            var all = repo.RetrieveData();
-            Console.WriteLine("Stored readings: " + all.Count);
-
-            foreach (var r in all)
+            foreach (var sensor in loaded.Sensors)
             {
-                Console.WriteLine(
-                    r.Timestamp.ToString("HH:mm:ss")
-                    + " | Sensor " + r.SensorId
-                    + " (" + r.SensorName + ") | "
-                    + r.Temperature + " C | "
-                    + r.ThresholdStatus + " | "
-                    + r.AnomalyStatus);
+                var errors = manager.InitialiseSensor(sensor);
+                if (errors.Count > 0)
+                {
+                    Console.WriteLine($"Sensor {sensor.Id} skipped: {string.Join("; ", errors)}");
+                }
+            }
+
+            foreach (var s in manager.GetSensors())
+            {
+                Console.WriteLine($"{s.Id}: {s.Name} ({s.Location}) warning {s.WarningThreshold} C, critical {s.CriticalThreshold} C");
             }
         }
     }
