@@ -251,6 +251,50 @@ namespace A3_Temperature_Monitoring_System.Services
             return reading;
         }
 
+        public List<string> ValidateData(SensorReading? reading)
+        {
+            var errors = new List<string>();
+
+            if (reading == null)
+            {
+                errors.Add("Reading is missing.");
+                return errors;
+            }
+
+            if (reading.SensorId <= 0) errors.Add("Sensor ID is required.");
+            if (string.IsNullOrWhiteSpace(reading.SensorName)) errors.Add("Sensor name is required.");
+            if (string.IsNullOrWhiteSpace(reading.Location)) errors.Add("Location is required.");
+            if (reading.Timestamp == default) errors.Add("Timestamp is required.");
+
+            if (double.IsNaN(reading.Temperature) || double.IsInfinity(reading.Temperature))
+            {
+                errors.Add("Temperature must be a valid number.");
+                return errors;
+            }
+
+            var state = GetState(reading.SensorId);
+            if (state == null)
+            {
+                if (reading.SensorId > 0) errors.Add($"Sensor {reading.SensorId} is not registered.");
+                return errors;
+            }
+
+            double min, max;
+            lock (state.Gate)
+            {
+                min = state.Config.MinTemp;
+                max = state.Config.MaxTemp;
+            }
+
+            if (reading.Temperature < min || reading.Temperature > max)
+            {
+                errors.Add($"Temperature {reading.Temperature:F2} is outside the sensor limits {{min:F1}} to {{max:F1}}.");
+            }
+
+            return errors;
+        }
+
+
         public bool QueueControlledReading(int sensorId, double temperature)
         {
             if (GetState(sensorId) == null) return false;
