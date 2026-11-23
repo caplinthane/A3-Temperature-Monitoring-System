@@ -430,3 +430,15 @@ FodyWeavers.xsd
 # Project files for .NET Core projects
 project.assets.json
 project.nuget.cache
+
+# Visual studio local settings
+.vs/
+
+# Build output
+[Bb]in/
+[0o]bj/
+
+#App runtime data
+*.db
+logs/
+TestResults/
