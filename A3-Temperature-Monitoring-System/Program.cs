@@ -11,13 +11,7 @@ namespace A3_Temperature_Monitoring_System
             string configPath = Path.Combine(AppContext.BaseDirectory, "sensors.json");
             var manager = new SensorManager();
 
-            var loaded = SensorConfigLoader.Load(configPath);
-            foreach (string error in loaded.Errors)
-            {
-                Console.WriteLine("Configuration warning: " + error);
-            }
-
-            foreach (var sensor in loaded.Sensors)
+            foreach (var sensor in SensorConfigLoader.Load(configPath).Sensors)
             {
                 var errors = manager.InitialiseSensor(sensor);
                 if (errors.Count > 0)
@@ -26,10 +20,18 @@ namespace A3_Temperature_Monitoring_System
                 }
             }
 
-            foreach (var s in manager.GetSensors())
-            {
-                Console.WriteLine($"{s.Id}: {s.Name} ({s.Location}) warning {s.WarningThreshold} C, critical {s.CriticalThreshold} C");
-            }
+            manager.ReadingGenerated += r =>
+                Console.WriteLine($"{r.Timestamp:HH:mm:ss} #{r.SensorId} {r.SensorName}: {r.Temperature:F2} C");
+
+            Console.WriteLine($"Starting {manager.StartAllSensors()} sensors for 6 seconds.");
+            Thread.Sleep(6000);
+
+            manager.StopSensor(1);
+            Console.WriteLine("Sensor 1 stopped.");
+            Thread.Sleep(4000);
+
+            manager.StopAllSensors();
+            Console.WriteLine("All sensors stopped.");
         }
     }
 }
