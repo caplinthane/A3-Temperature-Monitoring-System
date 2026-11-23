@@ -27,6 +27,8 @@ namespace A3_Temperature_Monitoring_System.Services
 
         public event Action<SensorReading>? ReadingGenerated;
 
+        public event Action<string>? AlertRaised;
+
         public static List<string> ValidateConfiguration(Sensor? sensor)
         {
             var errors = new List<string>();
@@ -294,6 +296,34 @@ namespace A3_Temperature_Monitoring_System.Services
             return errors;
         }
 
+        public string CheckThreshold(SensorReading reading)
+        {
+            var state = GetState(reading.SensorId);
+            if (state == null)
+            {
+                reading.ThresholdStatus = ReadingStatus.NotEvaluated;
+                return reading.ThresholdStatus;
+            }
+
+            double warning, critical;
+            lock (state.Gate)
+            {
+                warning = state.Config.WarningThreshold;
+                critical = state.Config.CriticalThreshold;
+            }
+
+            string status = ReadingAnalyser.CheckThreshold(reading.Temperature, warning, critical);
+            reading.ThresholdStatus = status;
+
+            if (status != ReadingStatus.Normal)
+            {
+                AlertRaised?.Invoke(
+                    $"ALERT {status}: Sensor {reading.SensorId} ({reading.SensorName}) reads {reading.Temperature:F2} C");
+
+            }
+
+            return status;
+        }
 
         public bool QueueControlledReading(int sensorId, double temperature)
         {
