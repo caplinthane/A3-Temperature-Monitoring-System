@@ -12,8 +12,11 @@ namespace A3_Temperature_Monitoring_System.Services
             public object Gate { get; } = new object();
             public CancellationTokenSource? Cts { get; set; }
             public Task? Loop { get; set; }
+
+            public List<double> History { get; } = new List<double>();
         }
 
+        public const int HistoryLimit = 50;
         private readonly Dictionary<int, SensorState> _sensors = new Dictionary<int, SensorState>();
         private readonly object _registryLock = new object();
         private readonly SensorSimulator _simulator;
@@ -323,6 +326,34 @@ namespace A3_Temperature_Monitoring_System.Services
             }
 
             return status;
+        }
+
+        public bool RecordReading(SensorReading reading)
+        {
+            var state = GetState(reading.SensorId);
+            if (state == null) return false;
+
+            lock (state.Gate)
+            {
+                state.History.Add(reading.Temperature);
+                if (state.History.Count > HistoryLimit)
+                {
+                    state.History.RemoveAt(0);
+                }
+            }
+
+            return true;
+        }
+
+        public int GetHistoryCount(int sensorId)
+        {
+            var state = GetState(sensorId);
+            if (state == null) return 0;
+
+            lock (state.Gate)
+            {
+                return state.History.Count;
+            }
         }
 
         public bool QueueControlledReading(int sensorId, double temperature)
