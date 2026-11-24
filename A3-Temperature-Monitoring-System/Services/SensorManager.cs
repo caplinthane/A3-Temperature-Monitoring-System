@@ -12,8 +12,11 @@ namespace A3_Temperature_Monitoring_System.Services
             public object Gate { get; } = new object();
             public CancellationTokenSource? Cts { get; set; }
             public Task? Loop { get; set; }
+
+            public List<double> History { get; } = new List<double>();
         }
 
+        public const int HistoryLimit = 50;
         private readonly Dictionary<int, SensorState> _sensors = new Dictionary<int, SensorState>();
         private readonly object _registryLock = new object();
         private readonly SensorSimulator _simulator;
@@ -320,6 +323,63 @@ namespace A3_Temperature_Monitoring_System.Services
                 AlertRaised?.Invoke(
                     $"ALERT {status}: Sensor {reading.SensorId} ({reading.SensorName}) reads {reading.Temperature:F2} C");
 
+            }
+
+            return status;
+        }
+
+        public bool RecordReading(SensorReading reading)
+        {
+            var state = GetState(reading.SensorId);
+            if (state == null) return false;
+
+            lock (state.Gate)
+            {
+                state.History.Add(reading.Temperature);
+                if (state.History.Count > HistoryLimit)
+                {
+                    state.History.RemoveAt(0);
+                }
+            }
+
+            return true;
+        }
+
+        public int GetHistoryCount(int sensorId)
+        {
+            var state = GetState(sensorId);
+            if (state == null) return 0;
+
+            lock (state.Gate)
+            {
+                return state.History.Count;
+            }
+        }
+
+        public string DetectAnomaly(SensorReading reading)
+        {
+            var state = GetState(reading.SensorId);
+            if (state == null)
+            {
+                reading.AnomalyStatus = ReadingStatus.NotEvaluated;
+                return reading.AnomalyStatus;
+            }
+
+            List<double> previous;
+            lock (state.Gate)
+            {
+                int skip = Math.Max(0, state.History.Count - ReadingAnalyser.WindowSize);
+                previous = state.History.Skip(skip).ToList();
+            }
+
+            string status = ReadingAnalyser.DetectAnomaly(reading.Temperature, previous);
+            reading.AnomalyStatus = status;
+
+            if (status == ReadingStatus.Anomaly)
+            {
+                AlertRaised?.Invoke(
+                    $"ALERT Anomaly: Sensor {reading.SensorId} ({reading.SensorName}) reads " +
+                    $"{reading.Temperature:F2} C, at least {ReadingAnalyser.AnomalyDifference:F0} C away from its recent readings");
             }
 
             return status;
