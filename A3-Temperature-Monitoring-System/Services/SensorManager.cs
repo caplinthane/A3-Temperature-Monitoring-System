@@ -356,6 +356,35 @@ namespace A3_Temperature_Monitoring_System.Services
             }
         }
 
+        public string DetectAnomaly(SensorReading reading)
+        {
+            var state = GetState(reading.SensorId);
+            if (state == null)
+            {
+                reading.AnomalyStatus = ReadingStatus.NotEvaluated;
+                return reading.AnomalyStatus;
+            }
+
+            List<double> previous;
+            lock (state.Gate)
+            {
+                int skip = Math.Max(0, state.History.Count - ReadingAnalyser.WindowSize);
+                previous = state.History.Skip(skip).ToList();
+            }
+
+            string status = ReadingAnalyser.DetectAnomaly(reading.Temperature, previous);
+            reading.AnomalyStatus = status;
+
+            if (status == ReadingStatus.Anomaly)
+            {
+                AlertRaised?.Invoke(
+                    $"ALERT Anomaly: Sensor {reading.SensorId} ({reading.SensorName}) reads " +
+                    $"{reading.Temperature:F2} C, at least {ReadingAnalyser.AnomalyDifference:F0} C away from its recent readings");
+            }
+
+            return status;
+        }
+
         public bool QueueControlledReading(int sensorId, double temperature)
         {
             if (GetState(sensorId) == null) return false;
