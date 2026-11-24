@@ -96,7 +96,7 @@ namespace A3_Temperature_Monitoring_System.Services
             }
             else
             {
-                _logger.Info($"Sensor {configuration!.Id} ({configuration.Name}) initialised".);
+                _logger.Info($"Sensor {configuration!.Id} ({configuration.Name}) initialised.");
             }
 
             return errors;
@@ -392,7 +392,7 @@ namespace A3_Temperature_Monitoring_System.Services
             if (status == ReadingStatus.Anomaly)
             {
                 string message = $"ALERT Anomaly: Sensor {reading.SensorId} ({reading.SensorName}) reads " +
-                    $"{reading.Temperature:F2} C, at least {ReadingAnalyser.AnomalyDifference:F0} C away from its recent readings");
+                    $"{reading.Temperature:F2} C, at least {ReadingAnalyser.AnomalyDifference:F0} C away from its recent readings";
                 _logger.Warning(message);
                 AlertRaised?.Invoke(message);
             }
