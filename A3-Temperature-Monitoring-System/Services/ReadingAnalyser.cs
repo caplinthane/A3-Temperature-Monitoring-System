@@ -30,5 +30,13 @@ namespace A3_Temperature_Monitoring_System.Services
                 ? ReadingStatus.Anomaly
                 : ReadingStatus.Normal;
         }
+
+        public static double? Smooth(IReadOnlyList<double> readings)
+        {
+            if (readings.Count == 0) return null;
+
+            int skip = Math.Max(0, readings.Count - WindowSize);
+            return Math.Round(readings.Skip(skip).Average(), 2);
+        }
     }
 }
