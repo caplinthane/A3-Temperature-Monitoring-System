@@ -385,6 +385,17 @@ namespace A3_Temperature_Monitoring_System.Services
             return status;
         }
 
+        public double? SmoothData(int sensorId)
+        {
+            var state = GetState(sensorId);
+            if (state == null) return null;
+
+            lock (state.Gate)
+            {
+                return ReadingAnalyser.Smooth(state.History);
+            }
+        }
+
         public bool QueueControlledReading(int sensorId, double temperature)
         {
             if (GetState(sensorId) == null) return false;
