@@ -21,12 +21,16 @@ namespace A3_Temperature_Monitoring_System.Services
         private readonly object _registryLock = new object();
         private readonly SensorSimulator _simulator;
         private readonly int _intervalMs;
+        private readonly AppLogger _logger;
 
-        public SensorManager(SensorSimulator? simulator = null, int intervalMs = 2000)
+        public SensorManager(SensorSimulator? simulator = null, int intervalMs = 2000, AppLogger? logger = null)
         {
             _simulator = simulator ?? new SensorSimulator();
             _intervalMs = Math.Max(1, intervalMs);
+            _logger = logger ?? new AppLogger();
         }
+
+        public AppLogger Logger => _logger;
 
         public event Action<SensorReading>? ReadingGenerated;
 
@@ -83,6 +87,16 @@ namespace A3_Temperature_Monitoring_System.Services
                         _sensors[copy.Id] = new SensorState(copy);
                     }
                 }
+            }
+
+            if (errors.Count > 0)
+            {
+                string id = configuration == null ? "?" : configuration.Id.ToString();
+                _logger.Warning($"Sensor configuration rejected (ID {id}): {string.Join(";", errors)}");
+            }
+            else
+            {
+                _logger.Info($"Sensor {configuration!.Id} ({configuration.Name}) initialised".);
             }
 
             return errors;
@@ -214,7 +228,7 @@ namespace A3_Temperature_Monitoring_System.Services
                 }
                 catch (Exception ex)
                 {
-                    Console.Error.WriteLine($"Sensor {sensorId} reading failed: {ex.Message}");
+                    _logger.Error($"Sensor {sensorId} reading failed: {ex.Message}");
                 }
 
                 try
@@ -377,12 +391,29 @@ namespace A3_Temperature_Monitoring_System.Services
 
             if (status == ReadingStatus.Anomaly)
             {
-                AlertRaised?.Invoke(
-                    $"ALERT Anomaly: Sensor {reading.SensorId} ({reading.SensorName}) reads " +
+                string message = $"ALERT Anomaly: Sensor {reading.SensorId} ({reading.SensorName}) reads " +
                     $"{reading.Temperature:F2} C, at least {ReadingAnalyser.AnomalyDifference:F0} C away from its recent readings");
+                _logger.Warning(message);
+                AlertRaised?.Invoke(message);
             }
 
             return status;
+        }
+
+        public double? SmoothData(int sensorId)
+        {
+            var state = GetState(sensorId);
+            if (state == null) return null;
+
+            lock (state.Gate)
+            {
+                return ReadingAnalyser.Smooth(state.History);
+            }
+        }
+
+        public void LogData(SensorReading? reading, bool accepted, IEnumerable<string>? errors = null)
+        {
+            _logger.LogData(reading, accepted ? "Accepted" : "Rejected", errors);
         }
 
         public bool QueueControlledReading(int sensorId, double temperature)
