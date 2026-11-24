@@ -32,6 +32,15 @@ namespace A3_Temperature_Monitoring_System
 
             manager.StopAllSensors();
             Console.WriteLine("All sensors stopped.");
+
+            manager.AlertRaised += msg => Console.WriteLine(msg);
+
+            foreach (double temp in new[] { 23.0, 28.0, 31.9, 32.0, 36.5 })
+            {
+                manager.QueueControlledReading(1, temp);
+                var reading = manager.SimulateData(1)!;
+                Console.WriteLine($"{temp:F1} C -> {manager.CheckThreshold(reading)}");
+            }
         }
     }
 }
