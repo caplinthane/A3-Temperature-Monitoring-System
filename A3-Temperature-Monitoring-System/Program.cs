@@ -9,9 +9,16 @@ namespace A3_Temperature_Monitoring_System
             Console.WriteLine("Temperature Monitoring System");
 
             string configPath = Path.Combine(AppContext.BaseDirectory, "sensors.json");
-            var manager = new SensorManager();
+            string logPath = Path.Combine(AppContext.BaseDirectory, "logs", "temperature_monitor.log");
+            var manager = new SensorManager(logger: new AppLogger(logPath));
 
-            foreach (var sensor in SensorConfigLoader.Load(configPath).Sensors)
+            var loaded = SensorConfigLoader.Load(configPath);
+            foreach (string error in loaded.Errors)
+            {
+                Console.WriteLine($"Configuration warning: {error}");
+            }
+
+            foreach (var sensor in loaded.Sensors)
             {
                 var errors = manager.InitialiseSensor(sensor);
                 if (errors.Count > 0)
