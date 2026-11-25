@@ -1,3 +1,4 @@
+using A3_Temperature_Monitoring_System.Data;
 using A3_Temperature_Monitoring_System.Models;
 
 namespace A3_Temperature_Monitoring_System.Services
@@ -22,12 +23,14 @@ namespace A3_Temperature_Monitoring_System.Services
         private readonly SensorSimulator _simulator;
         private readonly int _intervalMs;
         private readonly AppLogger _logger;
+        private readonly ReadingRepository? _repository;
 
-        public SensorManager(SensorSimulator? simulator = null, int intervalMs = 2000, AppLogger? logger = null)
+        public SensorManager(SensorSimulator? simulator = null, int intervalMs = 2000, AppLogger? logger = null, ReadingRepository? repository = null)
         {
             _simulator = simulator ?? new SensorSimulator();
             _intervalMs = Math.Max(1, intervalMs);
             _logger = logger ?? new AppLogger();
+            _repository = repository;
         }
 
         public AppLogger Logger => _logger;
@@ -260,14 +263,14 @@ namespace A3_Temperature_Monitoring_System.Services
             }
         }
 
-        public SensorReading? RunSingleCycle(int sensorId)
+        public ProcessResult? RunSingleCycle(int sensorId)
         {
             var reading = SimulateData(sensorId);
-            if (reading != null)
-            {
-                ReadingGenerated?.Invoke(reading);
-            }
-            return reading;
+            if (reading == null) return null;
+
+            var result = ProcessReading(reading);
+            ReadingGenerated?.Invoke(reading);
+            return result;
         }
 
         public List<string> ValidateData(SensorReading? reading)
@@ -414,6 +417,59 @@ namespace A3_Temperature_Monitoring_System.Services
         public void LogData(SensorReading? reading, bool accepted, IEnumerable<string>? errors = null)
         {
             _logger.LogData(reading, accepted ? "Accepted" : "Rejected", errors);
+        }
+
+        public bool StoreData(SensorReading reading)
+        {
+            if (_repository == null)
+            {
+                throw new InvalidOperationException("No repository is configured, so readings cannot be stored.");
+            }
+
+            if (ValidateData(reading).Count > 0) return false;
+
+            _repository.StoreData(reading);
+            return true;
+        }
+
+        public List<SensorReading> RetrieveData(int? sensorId = null)
+        {
+            return _repository == null
+                ? new List<SensorReading>()
+                : _repository.RetrieveData(sensorId);
+        }
+
+        public ProcessResult ProcessReading(SensorReading? reading)
+        {
+            var errors = ValidateData(reading);
+            var state = reading == null ? null : GetState(reading.SensorId);
+
+            if (reading == null || state == null || errors.Count > 0)
+            {
+                if (reading != null && state == null && errors.Count == 0)
+                {
+                    errors.Add($"Sensor {reading.SensorId} is not registered");
+                }
+
+                LogData(reading, false, errors);
+                return new ProcessResult(false, errors, reading);
+            }
+
+            lock (state.Gate)
+            {
+                CheckThreshold(reading);
+                DetectAnomaly(reading);
+
+                if (_repository != null)
+                {
+                    StoreData(reading);
+                }
+
+                RecordReading(reading);
+            }
+
+            LogData(reading, true);
+            return new ProcessResult(true, errors, reading);
         }
 
         public bool QueueControlledReading(int sensorId, double temperature)
