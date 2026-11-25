@@ -5,6 +5,8 @@ namespace A3_Temperature_Monitoring_System.Services
 {
     public class SensorManager
     {
+        // each sensor has a gate (lock), loop, and history so sensors don't share state
+        // unnecessarily and can't slow down or interfere with another
         private sealed class SensorState
         {
             public SensorState(Sensor config) { Config = config; }
@@ -13,7 +15,6 @@ namespace A3_Temperature_Monitoring_System.Services
             public object Gate { get; } = new object();
             public CancellationTokenSource? Cts { get; set; }
             public Task? Loop { get; set; }
-
             public List<double> History { get; } = new List<double>();
         }
 
@@ -163,6 +164,7 @@ namespace A3_Temperature_Monitoring_System.Services
 
             lock (state.Gate)
             {
+                // stops a second start to avoid duplicate temp readings in the database
                 if (state.Config.IsRunning) return false;
 
                 state.Cts = new CancellationTokenSource();
@@ -178,6 +180,8 @@ namespace A3_Temperature_Monitoring_System.Services
         public int StartAllSensors()
         {
             int started = 0;
+            // getsensors returns copies of the sensors rather than their real objects
+            // avoids calling being able to change a sensor's settings
             foreach (var sensor in GetSensors())
             {
                 if (StartSensor(sensor.Id)) started++;
@@ -204,6 +208,7 @@ namespace A3_Temperature_Monitoring_System.Services
                 state.Loop = null;
             }
 
+            // placed outside the lock to avoid error with sensor state
             cts?.Cancel();
             try
             {
@@ -229,6 +234,8 @@ namespace A3_Temperature_Monitoring_System.Services
             return stopped;
         }
 
+        // loops once per running sensor
+        // exceptions are caught after the delay so bad readings can't kill the sensor
         private async Task RunLoop(int sensorId, CancellationToken token)
         {
             while (!token.IsCancellationRequested)
@@ -447,6 +454,9 @@ namespace A3_Temperature_Monitoring_System.Services
                 : _repository.RetrieveData(sensorId);
         }
 
+        // validating is placed first to catch incorrect temperature readings
+        // runs detectanomaly before recordreading so readings are never compared
+        // with themselves
         public ProcessResult ProcessReading(SensorReading? reading)
         {
             var errors = ValidateData(reading);
