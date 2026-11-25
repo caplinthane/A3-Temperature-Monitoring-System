@@ -1,4 +1,5 @@
-﻿using A3_Temperature_Monitoring_System.Services;
+﻿using A3_Temperature_Monitoring_System.Data;
+using A3_Temperature_Monitoring_System.Services;
 
 namespace A3_Temperature_Monitoring_System
 {
@@ -10,7 +11,9 @@ namespace A3_Temperature_Monitoring_System
 
             string configPath = Path.Combine(AppContext.BaseDirectory, "sensors.json");
             string logPath = Path.Combine(AppContext.BaseDirectory, "logs", "temperature_monitor.log");
-            var manager = new SensorManager(logger: new AppLogger(logPath));
+            string dbPath = Path.Combine(AppContext.BaseDirectory, "temperature_monitor.db");
+
+            var manager = new SensorManager(logger: new AppLogger(logPath), repository: new ReadingRepository(dbPath));
 
             var loaded = SensorConfigLoader.Load(configPath);
             foreach (string error in loaded.Errors)
@@ -27,27 +30,20 @@ namespace A3_Temperature_Monitoring_System
                 }
             }
 
+            Console.WriteLine($"Stored readings from earlier runs: {manager.RetrieveData().Count}");
+
+            manager.AlertRaised += msg => Console.WriteLine(msg);
             manager.ReadingGenerated += r =>
                 Console.WriteLine($"{r.Timestamp:HH:mm:ss} #{r.SensorId} {r.SensorName}: {r.Temperature:F2} C");
 
-            Console.WriteLine($"Starting {manager.StartAllSensors()} sensors for 6 seconds.");
-            Thread.Sleep(6000);
+            Console.WriteLine($"Starting {manager.StartAllSensors()} sensors for 12 seconds.");
+            Thread.Sleep(12000);
 
-            manager.StopSensor(1);
-            Console.WriteLine("Sensor 1 stopped.");
-            Thread.Sleep(4000);
+            manager.QueueControlledReading(1, 36.0);
+            Thread.Sleep(3000);
 
             manager.StopAllSensors();
-            Console.WriteLine("All sensors stopped.");
-
-            manager.AlertRaised += msg => Console.WriteLine(msg);
-
-            foreach (double temp in new[] { 23.0, 28.0, 31.9, 32.0, 36.5 })
-            {
-                manager.QueueControlledReading(1, temp);
-                var reading = manager.SimulateData(1)!;
-                Console.WriteLine($"{temp:F1} C -> {manager.CheckThreshold(reading)}");
-            }
+            Console.WriteLine($"All sensors stopped. Stopped readings now: {manager.RetrieveData().Count}");
         }
     }
 }
