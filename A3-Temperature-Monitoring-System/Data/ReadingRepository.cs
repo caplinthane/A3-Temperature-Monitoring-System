@@ -35,6 +35,8 @@ namespace A3_Temperature_Monitoring_System.Data
 
         public void StoreData(SensorReading reading)
         {
+            // opens a new connection for each method 
+            // values are passed as params for sql injection
             using var connection = new SqliteConnection(_connectionString);
             connection.Open();
 

@@ -1,9 +1,12 @@
+using A3_Temperature_Monitoring_System.Data;
 using A3_Temperature_Monitoring_System.Models;
 
 namespace A3_Temperature_Monitoring_System.Services
 {
     public class SensorManager
     {
+        // each sensor has a gate (lock), loop, and history so sensors don't share state
+        // unnecessarily and can't slow down or interfere with another
         private sealed class SensorState
         {
             public SensorState(Sensor config) { Config = config; }
@@ -12,18 +15,30 @@ namespace A3_Temperature_Monitoring_System.Services
             public object Gate { get; } = new object();
             public CancellationTokenSource? Cts { get; set; }
             public Task? Loop { get; set; }
+            public List<double> History { get; } = new List<double>();
         }
 
+        public const int HistoryLimit = 50;
         private readonly Dictionary<int, SensorState> _sensors = new Dictionary<int, SensorState>();
         private readonly object _registryLock = new object();
         private readonly SensorSimulator _simulator;
         private readonly int _intervalMs;
+        private readonly AppLogger _logger;
+        private readonly ReadingRepository? _repository;
+        private readonly string? _configPath;
 
-        public SensorManager(SensorSimulator? simulator = null, int intervalMs = 2000)
+        public SensorManager(SensorSimulator? simulator = null, int intervalMs = 2000, AppLogger? logger = null, ReadingRepository? repository = null, string? configPath = null)
         {
             _simulator = simulator ?? new SensorSimulator();
             _intervalMs = Math.Max(1, intervalMs);
+            _logger = logger ?? new AppLogger();
+            _repository = repository;
+            _configPath = configPath;
         }
+
+        public AppLogger Logger => _logger;
+
+        public bool IsShutDown { get; private set; }
 
         public event Action<SensorReading>? ReadingGenerated;
 
@@ -82,6 +97,16 @@ namespace A3_Temperature_Monitoring_System.Services
                 }
             }
 
+            if (errors.Count > 0)
+            {
+                string id = configuration == null ? "?" : configuration.Id.ToString();
+                _logger.Warning($"Sensor configuration rejected (ID {id}): {string.Join(";", errors)}");
+            }
+            else
+            {
+                _logger.Info($"Sensor {configuration!.Id} ({configuration.Name}) initialised.");
+            }
+
             return errors;
         }
 
@@ -132,11 +157,14 @@ namespace A3_Temperature_Monitoring_System.Services
 
         public bool StartSensor(int sensorId)
         {
+            if (IsShutDown) return false;
+
             var state = GetState(sensorId);
             if (state == null) return false;
 
             lock (state.Gate)
             {
+                // stops a second start to avoid duplicate temp readings in the database
                 if (state.Config.IsRunning) return false;
 
                 state.Cts = new CancellationTokenSource();
@@ -145,12 +173,15 @@ namespace A3_Temperature_Monitoring_System.Services
                 state.Loop = Task.Run(() => RunLoop(sensorId, token));
             }
 
+            _logger.Info($"Sensor {sensorId} started.");
             return true;
         }
 
         public int StartAllSensors()
         {
             int started = 0;
+            // getsensors returns copies of the sensors rather than their real objects
+            // avoids calling being able to change a sensor's settings
             foreach (var sensor in GetSensors())
             {
                 if (StartSensor(sensor.Id)) started++;
@@ -177,6 +208,7 @@ namespace A3_Temperature_Monitoring_System.Services
                 state.Loop = null;
             }
 
+            // placed outside the lock to avoid error with sensor state
             cts?.Cancel();
             try
             {
@@ -188,6 +220,7 @@ namespace A3_Temperature_Monitoring_System.Services
             }
             cts?.Dispose();
 
+            _logger.Info($"Sensor {sensorId} stopped.");
             return true;
         }
 
@@ -201,6 +234,8 @@ namespace A3_Temperature_Monitoring_System.Services
             return stopped;
         }
 
+        // loops once per running sensor
+        // exceptions are caught after the delay so bad readings can't kill the sensor
         private async Task RunLoop(int sensorId, CancellationToken token)
         {
             while (!token.IsCancellationRequested)
@@ -211,7 +246,7 @@ namespace A3_Temperature_Monitoring_System.Services
                 }
                 catch (Exception ex)
                 {
-                    Console.Error.WriteLine($"Sensor {sensorId} reading failed: {ex.Message}");
+                    _logger.Error($"Sensor {sensorId} reading failed: {ex.Message}");
                 }
 
                 try
@@ -243,14 +278,14 @@ namespace A3_Temperature_Monitoring_System.Services
             }
         }
 
-        public SensorReading? RunSingleCycle(int sensorId)
+        public ProcessResult? RunSingleCycle(int sensorId)
         {
             var reading = SimulateData(sensorId);
-            if (reading != null)
-            {
-                ReadingGenerated?.Invoke(reading);
-            }
-            return reading;
+            if (reading == null) return null;
+
+            var result = ProcessReading(reading);
+            ReadingGenerated?.Invoke(reading);
+            return result;
         }
 
         public List<string> ValidateData(SensorReading? reading)
@@ -317,12 +352,284 @@ namespace A3_Temperature_Monitoring_System.Services
 
             if (status != ReadingStatus.Normal)
             {
-                AlertRaised?.Invoke(
-                    $"ALERT {status}: Sensor {reading.SensorId} ({reading.SensorName}) reads {reading.Temperature:F2} C");
-
+                string message = $"ALERT {status}: Sensor {reading.SensorId} ({reading.SensorName}) reads {reading.Temperature:F2} C";
+                _logger.Warning(message);
+                AlertRaised?.Invoke(message);
             }
 
             return status;
+        }
+
+        public bool RecordReading(SensorReading reading)
+        {
+            var state = GetState(reading.SensorId);
+            if (state == null) return false;
+
+            lock (state.Gate)
+            {
+                state.History.Add(reading.Temperature);
+                if (state.History.Count > HistoryLimit)
+                {
+                    state.History.RemoveAt(0);
+                }
+            }
+
+            return true;
+        }
+
+        public int GetHistoryCount(int sensorId)
+        {
+            var state = GetState(sensorId);
+            if (state == null) return 0;
+
+            lock (state.Gate)
+            {
+                return state.History.Count;
+            }
+        }
+
+        public string DetectAnomaly(SensorReading reading)
+        {
+            var state = GetState(reading.SensorId);
+            if (state == null)
+            {
+                reading.AnomalyStatus = ReadingStatus.NotEvaluated;
+                return reading.AnomalyStatus;
+            }
+
+            List<double> previous;
+            lock (state.Gate)
+            {
+                int skip = Math.Max(0, state.History.Count - ReadingAnalyser.WindowSize);
+                previous = state.History.Skip(skip).ToList();
+            }
+
+            string status = ReadingAnalyser.DetectAnomaly(reading.Temperature, previous);
+            reading.AnomalyStatus = status;
+
+            if (status == ReadingStatus.Anomaly)
+            {
+                string message = $"ALERT Anomaly: Sensor {reading.SensorId} ({reading.SensorName}) reads " +
+                    $"{reading.Temperature:F2} C, at least {ReadingAnalyser.AnomalyDifference:F0} C away from its recent readings";
+                _logger.Warning(message);
+                AlertRaised?.Invoke(message);
+            }
+
+            return status;
+        }
+
+        public double? SmoothData(int sensorId)
+        {
+            var state = GetState(sensorId);
+            if (state == null) return null;
+
+            lock (state.Gate)
+            {
+                return ReadingAnalyser.Smooth(state.History);
+            }
+        }
+
+        public void LogData(SensorReading? reading, bool accepted, IEnumerable<string>? errors = null)
+        {
+            _logger.LogData(reading, accepted ? "Accepted" : "Rejected", errors);
+        }
+
+        public bool StoreData(SensorReading reading)
+        {
+            if (_repository == null)
+            {
+                throw new InvalidOperationException("No repository is configured, so readings cannot be stored.");
+            }
+
+            if (ValidateData(reading).Count > 0) return false;
+
+            _repository.StoreData(reading);
+            return true;
+        }
+
+        public List<SensorReading> RetrieveData(int? sensorId = null)
+        {
+            return _repository == null
+                ? new List<SensorReading>()
+                : _repository.RetrieveData(sensorId);
+        }
+
+        // validating is placed first to catch incorrect temperature readings
+        // runs detectanomaly before recordreading so readings are never compared
+        // with themselves
+        public ProcessResult ProcessReading(SensorReading? reading)
+        {
+            var errors = ValidateData(reading);
+            var state = reading == null ? null : GetState(reading.SensorId);
+
+            if (reading == null || state == null || errors.Count > 0)
+            {
+                if (reading != null && state == null && errors.Count == 0)
+                {
+                    errors.Add($"Sensor {reading.SensorId} is not registered");
+                }
+
+                LogData(reading, false, errors);
+                return new ProcessResult(false, errors, reading);
+            }
+
+            lock (state.Gate)
+            {
+                CheckThreshold(reading);
+                DetectAnomaly(reading);
+
+                if (_repository != null)
+                {
+                    StoreData(reading);
+                }
+
+                RecordReading(reading);
+            }
+
+            LogData(reading, true);
+            return new ProcessResult(true, errors, reading);
+        }
+
+        public bool ResetSensor(int sensorId)
+        {
+            var state = GetState(sensorId);
+            if (state == null) return false;
+
+            StopSensor(sensorId);
+
+            lock (state.Gate)
+            {
+                state.History.Clear();
+            }
+            _simulator.ClearControlledTemperatures(sensorId);
+
+            _logger.Info($"Sensor {sensorId} reset: in-memory history cleared, stored readings kept.");
+            return true;
+        }
+
+        public int ResetAllSensors()
+        {
+            int count = 0;
+            foreach (var sensor in GetSensors())
+            {
+                if (ResetSensor(sensor.Id)) count++;
+            }
+            return count;
+        }
+
+        public bool DeleteSensor(int sensorId)
+        {
+            var state = GetState(sensorId);
+            if (state == null) return false;
+
+            StopSensor(sensorId);
+
+            lock (_registryLock)
+            {
+                _sensors.Remove(sensorId);
+            }
+            _simulator.ClearControlledTemperatures(sensorId);
+
+            _logger.Info($"Sensor {sensorId} deleted: stored readings kept.");
+            SaveConfiguration();
+            return true;
+        }
+
+        public void ExitApplication()
+        {
+            if (IsShutDown) return;
+
+            int stopped = StopAllSensors();
+            IsShutDown = true;
+
+            _logger.Info($"Application shutting down: {stopped} running sensor(s) stopped, resources closed.");
+        }
+
+        public bool SaveConfiguration()
+        {
+            if (_configPath == null) return false;
+
+            try
+            {
+                SensorConfigLoader.Save(_configPath, GetSensors());
+                return true;
+            }
+            catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException)
+            {
+                _logger.Error($"Could not save configuration: {ex.Message}");
+                return false;
+            }
+        }
+
+        public List<string> ConfigureThresholds(int sensorId, double warning, double critical)
+        {
+            var state = GetState(sensorId);
+            if (state == null) return new List<string> { $"Sensor {sensorId} is not registered." };
+
+            lock (state.Gate)
+            {
+                var candidate = state.Config.Clone();
+                candidate.WarningThreshold = warning;
+                candidate.CriticalThreshold = critical;
+
+                var errors = ValidateConfiguration(candidate);
+                if (errors.Count > 0) return errors;
+
+                state.Config.WarningThreshold = warning;
+                state.Config.CriticalThreshold = critical;
+            }
+
+            _logger.Info($"Sensor {sensorId} thresholds set to warning {warning:F1} C, critical {critical:F1} C.");
+            SaveConfiguration();
+            return new List<string>();
+        }
+
+        public SensorAnalysis? AnalyseSensor(int sensorId)
+        {
+            var state = GetState(sensorId);
+            if (state == null) return null;
+
+            var stored = RetrieveData(sensorId);
+            var temperatures = stored.Select(r => r.Temperature).ToList();
+
+            bool running;
+            int inMemory;
+            lock (state.Gate)
+            {
+                running = state.Config.IsRunning;
+                inMemory = state.History.Count;
+            }
+
+            return new SensorAnalysis(
+                state.Config.Id,
+                state.Config.Name,
+                state.Config.Location,
+                running,
+                stored.Count,
+                inMemory,
+                SmoothData(sensorId),
+                temperatures.Count > 0 ? temperatures.Min() : null,
+                temperatures.Count > 0 ? temperatures.Max() : null,
+                temperatures.Count > 0 ? Math.Round(temperatures.Average(), 2) : null,
+                stored.Count(r => r.ThresholdStatus == ReadingStatus.Warning),
+                stored.Count(r => r.ThresholdStatus == ReadingStatus.Critical),
+                stored.Count(r => r.AnomalyStatus == ReadingStatus.Anomaly));
+        }
+
+        public List<SensorAnalysis> AnalyseAllSensors()
+        {
+            var results = new List<SensorAnalysis>();
+            foreach (var sensor in GetSensors())
+            {
+                var analysis = AnalyseSensor(sensor.Id);
+                if (analysis != null) results.Add(analysis);
+            }
+            return results;
+        }
+
+        public bool QueueRandomAbnormalReading(int sensorId)
+        {
+            return QueueControlledReading(sensorId, _simulator.GenerateAbnormalTemperature());
         }
 
         public bool QueueControlledReading(int sensorId, double temperature)

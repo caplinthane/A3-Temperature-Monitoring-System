@@ -1,17 +1,39 @@
-﻿using A3_Temperature_Monitoring_System.Services;
+﻿using System.Diagnostics.CodeAnalysis;
+using A3_Temperature_Monitoring_System.Data;
+using A3_Temperature_Monitoring_System.Services;
 
 namespace A3_Temperature_Monitoring_System
 {
+    [ExcludeFromCodeCoverage]
     internal class Program
     {
+        private const int ReadingIntervalMs = 2000;
         static void Main(string[] args)
         {
             Console.WriteLine("Temperature Monitoring System");
 
             string configPath = Path.Combine(AppContext.BaseDirectory, "sensors.json");
-            var manager = new SensorManager();
+            string logPath = Path.Combine(AppContext.BaseDirectory, "logs", "temperature_monitor.log");
+            string dbPath = Path.Combine(AppContext.BaseDirectory, "temperature_monitor.db");
 
-            foreach (var sensor in SensorConfigLoader.Load(configPath).Sensors)
+            var logger = new AppLogger(logPath);
+            var manager = new SensorManager(logger: new AppLogger(logPath), repository: new ReadingRepository(dbPath), configPath: configPath);
+
+            manager.AlertRaised += message => Console.WriteLine($"\n[!] {message}");
+
+            if (!File.Exists(configPath))
+            {
+                SensorConfigLoader.Save(configPath, SensorConfigLoader.CreateDefaultSensors());
+                logger.Info("No sensors.json found - a default configuration was created.");
+            }
+
+            var loaded = SensorConfigLoader.Load(configPath);
+            foreach (string error in loaded.Errors)
+            {
+                Console.WriteLine($"Configuration warning: {error}");
+            }
+
+            foreach (var sensor in loaded.Sensors)
             {
                 var errors = manager.InitialiseSensor(sensor);
                 if (errors.Count > 0)
@@ -20,27 +42,17 @@ namespace A3_Temperature_Monitoring_System
                 }
             }
 
-            manager.ReadingGenerated += r =>
-                Console.WriteLine($"{r.Timestamp:HH:mm:ss} #{r.SensorId} {r.SensorName}: {r.Temperature:F2} C");
+            Console.WriteLine($"{manager.GetSensors().Count} sensor(s) ready.");
+            Console.WriteLine($"Stored readings from earlier runs: {manager.RetrieveData().Count}");
 
-            Console.WriteLine($"Starting {manager.StartAllSensors()} sensors for 6 seconds.");
-            Thread.Sleep(6000);
-
-            manager.StopSensor(1);
-            Console.WriteLine("Sensor 1 stopped.");
-            Thread.Sleep(4000);
-
-            manager.StopAllSensors();
-            Console.WriteLine("All sensors stopped.");
-
-            manager.AlertRaised += msg => Console.WriteLine(msg);
-
-            foreach (double temp in new[] { 23.0, 28.0, 31.9, 32.0, 36.5 })
+            Console.CancelKeyPress += (_, e) =>
             {
-                manager.QueueControlledReading(1, temp);
-                var reading = manager.SimulateData(1)!;
-                Console.WriteLine($"{temp:F1} C -> {manager.CheckThreshold(reading)}");
-            }
+                e.Cancel = true;
+                manager.ExitApplication();
+                Environment.Exit(0);
+            };
+
+            new ConsoleMenu(manager, Console.In, Console.Out).Run();
         }
     }
 }

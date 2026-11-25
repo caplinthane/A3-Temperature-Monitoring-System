@@ -19,7 +19,8 @@ namespace A3_Temperature_Monitoring_System.Services
         /// </summary>
         public double GenerateNormalTemperature()
         {
-
+            // locks calls to stop sensors being corrupted
+            // since Random isn't threadsafe
             lock (_lock)
             {
                 // Base temperatuee of 23 degrees
