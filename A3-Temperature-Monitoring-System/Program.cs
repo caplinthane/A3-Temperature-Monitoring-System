@@ -1,10 +1,13 @@
-﻿using A3_Temperature_Monitoring_System.Data;
+﻿using System.Diagnostics.CodeAnalysis;
+using A3_Temperature_Monitoring_System.Data;
 using A3_Temperature_Monitoring_System.Services;
 
 namespace A3_Temperature_Monitoring_System
 {
+    [ExcludeFromCodeCoverage]
     internal class Program
     {
+        private const int ReadingIntervalMs = 2000;
         static void Main(string[] args)
         {
             Console.WriteLine("Temperature Monitoring System");
@@ -13,7 +16,16 @@ namespace A3_Temperature_Monitoring_System
             string logPath = Path.Combine(AppContext.BaseDirectory, "logs", "temperature_monitor.log");
             string dbPath = Path.Combine(AppContext.BaseDirectory, "temperature_monitor.db");
 
+            var logger = new AppLogger(logPath);
             var manager = new SensorManager(logger: new AppLogger(logPath), repository: new ReadingRepository(dbPath), configPath: configPath);
+
+            manager.AlertRaised += message => Console.WriteLine($"\n[!] {message}");
+
+            if (!File.Exists(configPath))
+            {
+                SensorConfigLoader.Save(configPath, SensorConfigLoader.CreateDefaultSensors());
+                logger.Info("No sensors.json found - a default configuration was created.");
+            }
 
             var loaded = SensorConfigLoader.Load(configPath);
             foreach (string error in loaded.Errors)
@@ -30,28 +42,17 @@ namespace A3_Temperature_Monitoring_System
                 }
             }
 
+            Console.WriteLine($"{manager.GetSensors().Count} sensor(s) ready.");
             Console.WriteLine($"Stored readings from earlier runs: {manager.RetrieveData().Count}");
 
-            manager.AlertRaised += msg => Console.WriteLine(msg);
-            manager.ReadingGenerated += r =>
-                Console.WriteLine($"{r.Timestamp:HH:mm:ss} #{r.SensorId} {r.SensorName}: {r.Temperature:F2} C");
+            Console.CancelKeyPress += (_, e) =>
+            {
+                e.Cancel = true;
+                manager.ExitApplication();
+                Environment.Exit(0);
+            };
 
-            Console.WriteLine($"Starting {manager.StartAllSensors()} sensors for 12 seconds...");
-            Thread.Sleep(12000);
-
-            manager.ResetSensor(2);
-            Console.WriteLine($"Sensor 2 reset: history = {manager.GetHistoryCount(2)}, stored = {manager.RetrieveData(2).Count}");
-
-            int before = manager.RetrieveData(3).Count;
-            manager.DeleteSensor(3);
-            Console.WriteLine($"Sensor 3 deleted: sensors left = {manager.GetSensors().Count}, readings kept = {manager.RetrieveData(3).Count} (was {before})");
-
-            Thread.Sleep(3000);
-
-            manager.ExitApplication();
-            Console.WriteLine($"Exited. Running sensors: {manager.GetSensors().Count(s => s.IsRunning)}");
-
-            SensorConfigLoader.Save(configPath, loaded.Sensors);
+            new ConsoleMenu(manager, Console.In, Console.Out).Run();
         }
     }
 }

@@ -551,6 +551,77 @@ namespace A3_Temperature_Monitoring_System.Services
             }
         }
 
+        public List<string> ConfigureThresholds(int sensorId, double warning, double critical)
+        {
+            var state = GetState(sensorId);
+            if (state == null) return new List<string> { $"Sensor {sensorId} is not registered." };
+
+            lock (state.Gate)
+            {
+                var candidate = state.Config.Clone();
+                candidate.WarningThreshold = warning;
+                candidate.CriticalThreshold = critical;
+
+                var errors = ValidateConfiguration(candidate);
+                if (errors.Count > 0) return errors;
+
+                state.Config.WarningThreshold = warning;
+                state.Config.CriticalThreshold = critical;
+            }
+
+            _logger.Info($"Sensor {sensorId} thresholds set to warning {warning:F1} C, critical {critical:F1} C.");
+            SaveConfiguration();
+            return new List<string>();
+        }
+
+        public SensorAnalysis? AnalyseSensor(int sensorId)
+        {
+            var state = GetState(sensorId);
+            if (state == null) return null;
+
+            var stored = RetrieveData(sensorId);
+            var temperatures = stored.Select(r => r.Temperature).ToList();
+
+            bool running;
+            int inMemory;
+            lock (state.Gate)
+            {
+                running = state.Config.IsRunning;
+                inMemory = state.History.Count;
+            }
+
+            return new SensorAnalysis(
+                state.Config.Id,
+                state.Config.Name,
+                state.Config.Location,
+                running,
+                stored.Count,
+                inMemory,
+                SmoothData(sensorId),
+                temperatures.Count > 0 ? temperatures.Min() : null,
+                temperatures.Count > 0 ? temperatures.Max() : null,
+                temperatures.Count > 0 ? Math.Round(temperatures.Average(), 2) : null,
+                stored.Count(r => r.ThresholdStatus == ReadingStatus.Warning),
+                stored.Count(r => r.ThresholdStatus == ReadingStatus.Critical),
+                stored.Count(r => r.AnomalyStatus == ReadingStatus.Anomaly));
+        }
+
+        public List<SensorAnalysis> AnalyseAllSensors()
+        {
+            var results = new List<SensorAnalysis>();
+            foreach (var sensor in GetSensors())
+            {
+                var analysis = AnalyseSensor(sensor.Id);
+                if (analysis != null) results.Add(analysis);
+            }
+            return results;
+        }
+
+        public bool QueueRandomAbnormalReading(int sensorId)
+        {
+            return QueueControlledReading(sensorId, _simulator.GenerateAbnormalTemperature());
+        }
+
         public bool QueueControlledReading(int sensorId, double temperature)
         {
             if (GetState(sensorId) == null) return false;
