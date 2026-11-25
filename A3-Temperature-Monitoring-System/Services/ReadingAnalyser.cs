@@ -15,6 +15,8 @@ namespace A3_Temperature_Monitoring_System.Services
             return ReadingStatus.Normal;
         }
 
+        // decided to compare the previous five readings
+        // outlined in the assignment with their average
         public static string DetectAnomaly(double latest, IReadOnlyList<double> previousReadings)
         {
             if (previousReadings.Count < WindowSize)
