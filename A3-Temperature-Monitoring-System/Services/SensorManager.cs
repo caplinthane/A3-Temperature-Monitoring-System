@@ -334,9 +334,9 @@ namespace A3_Temperature_Monitoring_System.Services
 
             if (status != ReadingStatus.Normal)
             {
-                AlertRaised?.Invoke(
-                    $"ALERT {status}: Sensor {reading.SensorId} ({reading.SensorName}) reads {reading.Temperature:F2} C");
-
+                string message = $"ALERT {status}: Sensor {reading.SensorId} ({reading.SensorName}) reads {reading.Temperature:F2} C";
+                _logger.Warning(message);
+                AlertRaised?.Invoke(message);
             }
 
             return status;
