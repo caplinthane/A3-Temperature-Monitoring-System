@@ -24,16 +24,20 @@ namespace A3_Temperature_Monitoring_System.Services
         private readonly int _intervalMs;
         private readonly AppLogger _logger;
         private readonly ReadingRepository? _repository;
+        private readonly string? _configPath;
 
-        public SensorManager(SensorSimulator? simulator = null, int intervalMs = 2000, AppLogger? logger = null, ReadingRepository? repository = null)
+        public SensorManager(SensorSimulator? simulator = null, int intervalMs = 2000, AppLogger? logger = null, ReadingRepository? repository = null, string? configPath = null)
         {
             _simulator = simulator ?? new SensorSimulator();
             _intervalMs = Math.Max(1, intervalMs);
             _logger = logger ?? new AppLogger();
             _repository = repository;
+            _configPath = configPath;
         }
 
         public AppLogger Logger => _logger;
+
+        public bool IsShutDown { get; private set; }
 
         public event Action<SensorReading>? ReadingGenerated;
 
@@ -152,6 +156,8 @@ namespace A3_Temperature_Monitoring_System.Services
 
         public bool StartSensor(int sensorId)
         {
+            if (IsShutDown) return false;
+
             var state = GetState(sensorId);
             if (state == null) return false;
 
@@ -165,6 +171,7 @@ namespace A3_Temperature_Monitoring_System.Services
                 state.Loop = Task.Run(() => RunLoop(sensorId, token));
             }
 
+            _logger.Info($"Sensor {sensorId} started.");
             return true;
         }
 
@@ -208,6 +215,7 @@ namespace A3_Temperature_Monitoring_System.Services
             }
             cts?.Dispose();
 
+            _logger.Info($"Sensor {sensorId} stopped.");
             return true;
         }
 
@@ -470,6 +478,77 @@ namespace A3_Temperature_Monitoring_System.Services
 
             LogData(reading, true);
             return new ProcessResult(true, errors, reading);
+        }
+
+        public bool ResetSensor(int sensorId)
+        {
+            var state = GetState(sensorId);
+            if (state == null) return false;
+
+            StopSensor(sensorId);
+
+            lock (state.Gate)
+            {
+                state.History.Clear();
+            }
+            _simulator.ClearControlledTemperatures(sensorId);
+
+            _logger.Info($"Sensor {sensorId} reset: in-memory history cleared, stored readings kept.");
+            return true;
+        }
+
+        public int ResetAllSensors()
+        {
+            int count = 0;
+            foreach (var sensor in GetSensors())
+            {
+                if (ResetSensor(sensor.Id)) count++;
+            }
+            return count;
+        }
+
+        public bool DeleteSensor(int sensorId)
+        {
+            var state = GetState(sensorId);
+            if (state == null) return false;
+
+            StopSensor(sensorId);
+
+            lock (_registryLock)
+            {
+                _sensors.Remove(sensorId);
+            }
+            _simulator.ClearControlledTemperatures(sensorId);
+
+            _logger.Info($"Sensor {sensorId} deleted: stored readings kept.");
+            SaveConfiguration();
+            return true;
+        }
+
+        public void ExitApplication()
+        {
+            if (IsShutDown) return;
+
+            int stopped = StopAllSensors();
+            IsShutDown = true;
+
+            _logger.Info($"Application shutting down: {stopped} running sensor(s) stopped, resources closed.");
+        }
+
+        public bool SaveConfiguration()
+        {
+            if (_configPath == null) return false;
+
+            try
+            {
+                SensorConfigLoader.Save(_configPath, GetSensors());
+                return true;
+            }
+            catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException)
+            {
+                _logger.Error($"Could not save configuration: {ex.Message}");
+                return false;
+            }
         }
 
         public bool QueueControlledReading(int sensorId, double temperature)
