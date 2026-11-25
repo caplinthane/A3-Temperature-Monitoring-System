@@ -18,6 +18,9 @@ namespace A3_Temperature_Monitoring_System.Services
             _output = output;
         }
 
+        // doesn't use console directly (textreader/writer) 
+        // so testing can type input into the consolemenu 
+        // then read back what was printed
         public void Run()
         {
             while (true)
@@ -25,6 +28,9 @@ namespace A3_Temperature_Monitoring_System.Services
                 ShowMenu();
 
                 string? line = _input.ReadLine();
+                // null means input has ended
+                // exits safely to stop all the sensors
+                // instead of looping them forever
                 if (line == null)
                 {
                     _manager.ExitApplication();
