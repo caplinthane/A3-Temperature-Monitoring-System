@@ -13,7 +13,7 @@ namespace A3_Temperature_Monitoring_System
             string logPath = Path.Combine(AppContext.BaseDirectory, "logs", "temperature_monitor.log");
             string dbPath = Path.Combine(AppContext.BaseDirectory, "temperature_monitor.db");
 
-            var manager = new SensorManager(logger: new AppLogger(logPath), repository: new ReadingRepository(dbPath));
+            var manager = new SensorManager(logger: new AppLogger(logPath), repository: new ReadingRepository(dbPath), configPath: configPath);
 
             var loaded = SensorConfigLoader.Load(configPath);
             foreach (string error in loaded.Errors)
@@ -36,14 +36,22 @@ namespace A3_Temperature_Monitoring_System
             manager.ReadingGenerated += r =>
                 Console.WriteLine($"{r.Timestamp:HH:mm:ss} #{r.SensorId} {r.SensorName}: {r.Temperature:F2} C");
 
-            Console.WriteLine($"Starting {manager.StartAllSensors()} sensors for 12 seconds.");
+            Console.WriteLine($"Starting {manager.StartAllSensors()} sensors for 12 seconds...");
             Thread.Sleep(12000);
 
-            manager.QueueControlledReading(1, 36.0);
+            manager.ResetSensor(2);
+            Console.WriteLine($"Sensor 2 reset: history = {manager.GetHistoryCount(2)}, stored = {manager.RetrieveData(2).Count}");
+
+            int before = manager.RetrieveData(3).Count;
+            manager.DeleteSensor(3);
+            Console.WriteLine($"Sensor 3 deleted: sensors left = {manager.GetSensors().Count}, readings kept = {manager.RetrieveData(3).Count} (was {before})");
+
             Thread.Sleep(3000);
 
-            manager.StopAllSensors();
-            Console.WriteLine($"All sensors stopped. Stopped readings now: {manager.RetrieveData().Count}");
+            manager.ExitApplication();
+            Console.WriteLine($"Exited. Running sensors: {manager.GetSensors().Count(s => s.IsRunning)}");
+
+            SensorConfigLoader.Save(configPath, loaded.Sensors);
         }
     }
 }
