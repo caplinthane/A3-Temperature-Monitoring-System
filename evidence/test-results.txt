@@ -1,0 +1,13 @@
+dotnet test
+Restore complete (3.1s)
+  A3-Temperature-Monitoring-System net10.0 succeeded (11.1s) → A3-Temperature-Monitoring-System/bin/Debug/net10.0/A3-Temperature-Monitoring-System.dll
+  A3-Temperature-Monitoring-System.Tests net10.0 succeeded (2.5s) → A3-Temperature-Monitoring-System.Tests/bin/Debug/net10.0/A3-Temperature-Monitoring-System.Tests.dll
+[xUnit.net 00:00:00.01] xUnit.net VSTest Adapter v3.1.4+50e68bbb8b (64-bit .NET 10.0.15)
+[xUnit.net 00:00:00.26]   Discovering: A3-Temperature-Monitoring-System.Tests
+[xUnit.net 00:00:00.48]   Discovered:  A3-Temperature-Monitoring-System.Tests
+[xUnit.net 00:00:00.64]   Starting:    A3-Temperature-Monitoring-System.Tests
+[xUnit.net 00:00:01.95]   Finished:    A3-Temperature-Monitoring-System.Tests
+  A3-Temperature-Monitoring-System.Tests test net10.0 succeeded (3.8s)
+
+Test summary: total: 224, failed: 0, succeeded: 224, skipped: 0, duration: 3.8s
+Build succeeded in 21.4s
